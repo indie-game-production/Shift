@@ -1,0 +1,26 @@
+name: Windows demo
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'indie-game-production/Shift' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the Windows archive and publish v2.1.0
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          file=Shift-Windows-x64-v2.1.0.zip
+          gh api "repos/$GH_REPO/releases" --jq '.[] | select(.draft and .tag_name == "staging-v210")' > draft.json
+          asset=$(jq -er --arg name "$file" '.assets[] | select(.name == $name) | .id' draft.json)
+          gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$asset" > "$file"
+          echo "1f65186bd2b1b67271fca3077e905523b29ed8310d2ef65e9625c7ef752bc726  $file" | sha256sum -c
+          unzip -tq "$file"
+          jq -er .body draft.json > notes.md
+          gh release create v2.1.0 "$file" --title '深渊培育所 · 交班 v2.1.0' --notes-file notes.md --target "$GITHUB_SHA"
